@@ -1,1 +1,23 @@
-# outlinec-app-android
+# Outlinec
+
+A minimal Android outliner MVP: nested bullet outlines with indent/outdent,
+collapse/expand, edit, delete, and automatic local saving (JSON in app storage).
+
+Built in one pass, no third-party dependencies: plain Java + the Android SDK,
+programmatic UI, minSdk 24, targetSdk 34.
+
+## Features
+
+- Tap an item to select it; tap again to collapse/expand its children
+- Add creates a child of the selected item (top-level when nothing is selected)
+- Out / In buttons move items between outline levels
+- Long-press or Edit to rename; Delete removes an item (confirms when it has children)
+- Everything persists automatically between launches
+
+## Build
+
+Gradle 8.2+ and the Android SDK (platform 34, build-tools 34):
+
+    gradle assembleDebug
+
+Output: `app/build/outputs/apk/debug/app-debug.apk` (debug-signed).
