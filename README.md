@@ -1,10 +1,20 @@
 # Outlinec
 
+[Watch the 8 second promo](promo/promo.mp4)
+
 A minimal Android outliner MVP: nested bullet outlines with indent/outdent,
 collapse/expand, edit, delete, and automatic local saving (JSON in app storage).
 
 Built in one pass, no third-party dependencies: plain Java + the Android SDK,
 programmatic UI, minSdk 24, targetSdk 34.
+
+## Screenshots
+
+![Synthetic Outlinec screenshot with a fictional nested outline](screenshots/synthetic-outline.png)
+
+![Synthetic Outlinec screenshot with a fictional rename dialog](screenshots/synthetic-edit.png)
+
+Synthetic screenshots with fictional notes.
 
 ## Features
 
