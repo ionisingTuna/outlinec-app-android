@@ -21,3 +21,22 @@ Gradle 8.2+ and the Android SDK (platform 34, build-tools 34):
     gradle assembleDebug
 
 Output: `app/build/outputs/apk/debug/app-debug.apk` (debug-signed).
+
+## Architecture
+
+```mermaid
+flowchart TD
+    A["MainActivity.java: native Android outline UI"] --> B["Select, add, rename or move a bullet"]
+    B --> C["Update the nested outline"]
+    C <-->|"Read and save"| D["JSON in app storage"]
+    C --> E["Redraw the list and collapsed branches"]
+```
+
+## Local setup
+
+```mermaid
+flowchart TD
+    A["Gradle 8.2+ and Android SDK / build tools 34"] --> B["gradle assembleDebug"]
+    B --> C["app/build/outputs/apk/debug/app-debug.apk"]
+    C --> D["Install the debug APK on an Android device or emulator"]
+```
