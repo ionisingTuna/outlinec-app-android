@@ -16,16 +16,18 @@ import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import org.json.JSONArray;
 import org.json.JSONException;
-import org.json.JSONObject;
 
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
 import java.io.FileWriter;
-import java.util.ArrayList;
+import java.io.IOException;
+import java.util.Collections;
 import java.util.List;
+
+import dev.mannion.outlinec.Outline.Node;
+import dev.mannion.outlinec.Outline.Row;
 
 public class MainActivity extends Activity {
 
@@ -36,17 +38,8 @@ public class MainActivity extends Activity {
     private static final int ACCENT = Color.rgb(94, 196, 175);
     private static final int SELECT_BG = Color.rgb(35, 56, 54);
 
-    static class Node {
-        String text;
-        final List<Node> children = new ArrayList<>();
-        boolean collapsed = false;
-        Node parent = null;
-        Node(String t) { text = t; }
-    }
-
-    private final List<Node> roots = new ArrayList<>();
-    private final List<Node> flat = new ArrayList<>();
-    private final List<Integer> depths = new ArrayList<>();
+    private Outline outline = new Outline();
+    private List<Row> rows = Collections.emptyList();
     private Node selected = null;
     private BaseAdapter adapter;
     private EditText input;
@@ -75,8 +68,8 @@ public class MainActivity extends Activity {
         listView.setDividerHeight(0);
 
         adapter = new BaseAdapter() {
-            @Override public int getCount() { return flat.size(); }
-            @Override public Object getItem(int i) { return flat.get(i); }
+            @Override public int getCount() { return rows.size(); }
+            @Override public Row getItem(int i) { return rows.get(i); }
             @Override public long getItemId(int i) { return i; }
 
             @Override
@@ -107,17 +100,18 @@ public class MainActivity extends Activity {
                     row.addView(label, new LinearLayout.LayoutParams(0, -2, 1f));
                     row.setTag(new TextView[]{arrow, label});
                 }
-                Node n = flat.get(i);
-                int depth = depths.get(i);
+                Row item = getItem(i);
+                Node n = item.node;
+                int depth = item.depth;
                 row.setPadding(dp(12) + dp(22) * depth, 0, 0, 0);
-                if (n.children.isEmpty()) {
+                if (n.childCount() == 0) {
                     arrow.setText("•");
                     arrow.setTextColor(DIM);
                 } else {
-                    arrow.setText(n.collapsed ? "▸" : "▾");
+                    arrow.setText(n.isCollapsed() ? "▸" : "▾");
                     arrow.setTextColor(ACCENT);
                 }
-                label.setText(n.text);
+                label.setText(n.text());
                 label.setTextColor(n == selected ? ACCENT : FG);
                 row.setBackgroundColor(n == selected ? SELECT_BG : Color.TRANSPARENT);
                 return row;
@@ -126,9 +120,8 @@ public class MainActivity extends Activity {
         listView.setAdapter(adapter);
 
         listView.setOnItemClickListener((p, v, pos, id) -> {
-            Node n = flat.get(pos);
-            if (n == selected && !n.children.isEmpty()) {
-                n.collapsed = !n.collapsed;
+            Node n = rows.get(pos).node;
+            if (n == selected && outline.toggleCollapse(n)) {
                 refresh();
                 save();
             } else {
@@ -137,7 +130,7 @@ public class MainActivity extends Activity {
             }
         });
         listView.setOnItemLongClickListener((p, v, pos, id) -> {
-            selected = flat.get(pos);
+            selected = rows.get(pos).node;
             refresh();
             editSelected();
             return true;
@@ -185,8 +178,7 @@ public class MainActivity extends Activity {
 
         setContentView(root);
 
-        load();
-        if (roots.isEmpty()) {
+        if (!load()) {
             seed();
             save();
         }
@@ -208,23 +200,9 @@ public class MainActivity extends Activity {
     }
 
     private void refresh() {
-        flat.clear();
-        depths.clear();
-        for (Node n : roots) {
-            flatten(n, 0);
-        }
+        rows = outline.visibleRows();
         input.setHint(selected == null ? "New top-level item" : "New child of selection");
         adapter.notifyDataSetChanged();
-    }
-
-    private void flatten(Node n, int depth) {
-        flat.add(n);
-        depths.add(depth);
-        if (!n.collapsed) {
-            for (Node c : n.children) {
-                flatten(c, depth + 1);
-            }
-        }
     }
 
     private void addFromInput() {
@@ -232,16 +210,8 @@ public class MainActivity extends Activity {
         if (t.isEmpty()) {
             return;
         }
-        Node n = new Node(t);
-        if (selected != null) {
-            n.parent = selected;
-            selected.children.add(n);
-            selected.collapsed = false;
-        } else {
-            roots.add(n);
-        }
+        selected = outline.add(t, selected);
         input.setText("");
-        selected = n;
         refresh();
         save();
     }
@@ -256,17 +226,10 @@ public class MainActivity extends Activity {
     private void indentSelected() {
         Node n = requireSelection();
         if (n == null) return;
-        List<Node> siblings = n.parent == null ? roots : n.parent.children;
-        int idx = siblings.indexOf(n);
-        if (idx <= 0) {
+        if (!outline.indent(n)) {
             Toast.makeText(this, "Needs an item above to indent under", Toast.LENGTH_SHORT).show();
             return;
         }
-        Node newParent = siblings.get(idx - 1);
-        siblings.remove(idx);
-        n.parent = newParent;
-        newParent.children.add(n);
-        newParent.collapsed = false;
         refresh();
         save();
     }
@@ -274,16 +237,10 @@ public class MainActivity extends Activity {
     private void outdentSelected() {
         Node n = requireSelection();
         if (n == null) return;
-        if (n.parent == null) {
+        if (!outline.outdent(n)) {
             Toast.makeText(this, "Already top level", Toast.LENGTH_SHORT).show();
             return;
         }
-        Node p = n.parent;
-        List<Node> pSiblings = p.parent == null ? roots : p.parent.children;
-        int pIdx = pSiblings.indexOf(p);
-        p.children.remove(n);
-        n.parent = p.parent;
-        pSiblings.add(pIdx + 1, n);
         refresh();
         save();
     }
@@ -292,18 +249,17 @@ public class MainActivity extends Activity {
         Node n = requireSelection();
         if (n == null) return;
         EditText et = new EditText(this);
-        et.setText(n.text);
+        et.setText(n.text());
         et.setTextColor(FG);
         et.setBackgroundColor(PANEL);
         et.setPadding(dp(16), dp(12), dp(16), dp(12));
-        int pad = dp(20);
         new AlertDialog.Builder(this)
                 .setTitle("Edit item")
                 .setView(et)
                 .setPositiveButton("Save", (d, w) -> {
                     String t = et.getText().toString().trim();
                     if (!t.isEmpty()) {
-                        n.text = t;
+                        outline.rename(n, t);
                         refresh();
                         save();
                     }
@@ -317,16 +273,15 @@ public class MainActivity extends Activity {
         Node n = requireSelection();
         if (n == null) return;
         Runnable doDelete = () -> {
-            List<Node> siblings = n.parent == null ? roots : n.parent.children;
-            siblings.remove(n);
+            outline.delete(n);
             selected = null;
             refresh();
             save();
         };
-        if (!n.children.isEmpty()) {
+        if (n.childCount() > 0) {
             new AlertDialog.Builder(this)
                     .setTitle("Delete item")
-                    .setMessage("Delete this item and its " + n.children.size() + " sub-item(s)?")
+                    .setMessage("Delete this item and its " + n.childCount() + " sub-item(s)?")
                     .setPositiveButton("Delete", (d, w) -> doDelete.run())
                     .setNegativeButton("Cancel", null)
                     .show();
@@ -336,17 +291,13 @@ public class MainActivity extends Activity {
     }
 
     private void seed() {
-        Node welcome = new Node("Welcome to Outlinec");
-        welcome.children.add(new Node("Tap an item to select it"));
-        welcome.children.add(new Node("Add creates a child of the selection"));
-        welcome.children.add(new Node("Use Out / In to move items between levels"));
-        welcome.children.add(new Node("Tap a selected item to collapse it"));
-        welcome.children.add(new Node("Long-press to edit. Everything saves automatically."));
-        roots.add(welcome);
-        roots.add(new Node("My first outline"));
-        for (Node r : roots) {
-            for (Node c : r.children) c.parent = r;
-        }
+        Node welcome = outline.add("Welcome to Outlinec", null);
+        outline.add("Tap an item to select it", welcome);
+        outline.add("Add creates a child of the selection", welcome);
+        outline.add("Use Out / In to move items between levels", welcome);
+        outline.add("Tap a selected item to collapse it", welcome);
+        outline.add("Long-press to edit. Everything saves automatically.", welcome);
+        outline.add("My first outline", null);
     }
 
     private File storeFile() {
@@ -354,58 +305,27 @@ public class MainActivity extends Activity {
     }
 
     private void save() {
-        JSONArray arr = new JSONArray();
-        for (Node n : roots) {
-            arr.put(toJson(n));
-        }
-        try (FileWriter w = new FileWriter(storeFile())) {
-            w.write(arr.toString());
-        } catch (Exception ignored) {
-        }
-    }
-
-    private static JSONObject toJson(Node n) {
-        JSONObject o = new JSONObject();
         try {
-            o.put("text", n.text);
-            o.put("collapsed", n.collapsed);
-            JSONArray kids = new JSONArray();
-            for (Node c : n.children) {
-                kids.put(toJson(c));
+            String json = outline.toJson();
+            try (FileWriter writer = new FileWriter(storeFile())) {
+                writer.write(json);
             }
-            o.put("children", kids);
-        } catch (JSONException ignored) {
+        } catch (IOException | JSONException ignored) {
         }
-        return o;
     }
 
-    private void load() {
-        roots.clear();
-        File f = storeFile();
-        if (!f.exists()) return;
-        StringBuilder sb = new StringBuilder();
-        try (BufferedReader r = new BufferedReader(new FileReader(f))) {
+    private boolean load() {
+        File file = storeFile();
+        if (!file.exists()) return false;
+        StringBuilder json = new StringBuilder();
+        try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
             String line;
-            while ((line = r.readLine()) != null) sb.append(line);
-            JSONArray arr = new JSONArray(sb.toString());
-            for (int i = 0; i < arr.length(); i++) {
-                roots.add(fromJson(arr.getJSONObject(i), null));
-            }
-        } catch (Exception ignored) {
+            while ((line = reader.readLine()) != null) json.append(line);
+            outline = Outline.fromJson(json.toString());
+            return true;
+        } catch (IOException | JSONException ignored) {
+            return false;
         }
-    }
-
-    private static Node fromJson(JSONObject o, Node parent) throws JSONException {
-        Node n = new Node(o.optString("text", ""));
-        n.parent = parent;
-        n.collapsed = o.optBoolean("collapsed", false);
-        JSONArray kids = o.optJSONArray("children");
-        if (kids != null) {
-            for (int i = 0; i < kids.length(); i++) {
-                n.children.add(fromJson(kids.getJSONObject(i), n));
-            }
-        }
-        return n;
     }
 
     @Override
