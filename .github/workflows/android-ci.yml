@@ -17,7 +17,7 @@ concurrency:
 jobs:
   checks:
     name: Unit tests, lint and debug build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -31,6 +31,7 @@ jobs:
         with:
           gradle-version: '8.2.1'
       - name: Install Android build dependencies
-        run: sdkmanager 'platforms;android-34' 'build-tools;33.0.1'
+        run: >-
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-34' 'build-tools;33.0.1'
       - name: Test, lint and compile debug APK
         run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
