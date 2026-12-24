@@ -16,3 +16,9 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 }
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    // Local JVM tests need a working JSON implementation, not the Android SDK stubs.
+    testImplementation 'org.json:json:20240303'
+}
