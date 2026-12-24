@@ -1,5 +1,7 @@
 # Outlinec
 
+https://github.com/user-attachments/assets/1480d231-143f-4e8e-ba90-600887050a47
+
 [Watch the 8 second promo](promo/promo.mp4)
 
 A minimal Android outliner MVP: nested bullet outlines with indent/outdent,
