@@ -70,6 +70,26 @@ public class OutlineTest {
         assertRows(outline, "0:root", "1:keep me");
     }
 
+    @Test public void undoRestoresTheLeafToItsParentAndOriginalPosition() {
+        Node root = outline.add("root", null);
+        Node first = outline.add("first", root);
+        outline.add("last", root);
+        outline.delete(first);
+        assertTrue(outline.canUndoLeafDeletion());
+        assertEquals(first, outline.undoLeafDeletion());
+        assertFalse(outline.canUndoLeafDeletion());
+        assertRows(outline, "0:root", "1:first", "1:last");
+    }
+
+    @Test public void deletingASubtreeDoesNotOfferLeafUndo() {
+        Node root = outline.add("root", null);
+        Node leaf = outline.add("leaf", root);
+        outline.add("keep", root);
+        outline.delete(leaf);
+        outline.delete(root);
+        assertFalse(outline.canUndoLeafDeletion());
+    }
+
     @Test public void legacyJsonRoundTripsUnicodeCollapseAndParentLinks() throws JSONException {
         Outline loaded = Outline.fromJson("[{\"text\":\"Café\",\"collapsed\":true,"
                 + "\"children\":[{\"text\":\"A \\\"quote\\\"\"}]}]");

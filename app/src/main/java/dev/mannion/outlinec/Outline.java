@@ -36,6 +36,8 @@ final class Outline {
     }
 
     private final List<Node> roots = new ArrayList<>();
+    private Node deletedLeaf;
+    private int deletedIndex;
 
     Node add(String text, Node parent) {
         Node node = new Node(text, parent);
@@ -78,7 +80,24 @@ final class Outline {
     }
 
     void delete(Node node) {
-        siblings(node).remove(node);
+        List<Node> items = siblings(node);
+        int position = items.indexOf(node);
+        if (position < 0) return;
+        items.remove(position);
+        deletedLeaf = node.children.isEmpty() ? node : null;
+        deletedIndex = position;
+    }
+
+    boolean canUndoLeafDeletion() { return deletedLeaf != null; }
+
+    Node undoLeafDeletion() {
+        Node node = deletedLeaf;
+        if (node == null) return null;
+        deletedLeaf = null;
+        List<Node> items = siblings(node);
+        items.add(Math.min(deletedIndex, items.size()), node);
+        for (Node parent = node.parent; parent != null; parent = parent.parent) parent.collapsed = false;
+        return node;
     }
 
     private List<Node> siblings(Node node) {
