@@ -43,6 +43,7 @@ public class MainActivity extends Activity {
     private Node selected = null;
     private BaseAdapter adapter;
     private EditText input;
+    private Button undoDelete;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -158,6 +159,23 @@ public class MainActivity extends Activity {
         addOpButton(buttons, "Delete", v -> deleteSelected());
         root.addView(buttons, new LinearLayout.LayoutParams(-1, -2));
 
+        undoDelete = new Button(this);
+        undoDelete.setAllCaps(false);
+        undoDelete.setText("Undo delete");
+        undoDelete.setVisibility(View.GONE);
+        undoDelete.setOnClickListener(v -> {
+            Node restored = outline.undoLeafDeletion();
+            if (restored == null) return;
+            selected = restored;
+            refresh();
+            save();
+            for (int i = 0; i < rows.size(); i++) {
+                if (rows.get(i).node == restored) { listView.smoothScrollToPosition(i); break; }
+            }
+            listView.announceForAccessibility("Item restored");
+        });
+        root.addView(undoDelete, new LinearLayout.LayoutParams(-1, -2));
+
         LinearLayout inputRow = new LinearLayout(this);
         inputRow.setOrientation(LinearLayout.HORIZONTAL);
         inputRow.setBackgroundColor(PANEL);
@@ -201,6 +219,7 @@ public class MainActivity extends Activity {
 
     private void refresh() {
         rows = outline.visibleRows();
+        undoDelete.setVisibility(outline.canUndoLeafDeletion() ? View.VISIBLE : View.GONE);
         input.setHint(selected == null ? "New top-level item" : "New child of selection");
         adapter.notifyDataSetChanged();
     }
